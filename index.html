@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NapBar: a human eval bar for baby naps</title>
+<meta name="description" content="Sleep charts judge a nap by the wake window alone. NapBar adds the context the charts ignore: car motion, a full belly, a dark room, and an older sibling in singing range.">
+<style>
+  :root {
+    --bg: #faf7f2; --card: #ffffff; --ink: #1d2733; --muted: #5c6a76;
+    --line: #e4ddd2; --chart: #8a97a5; --real: #e07a3f; --real2: #2e7d5b;
+    --chip: #f0e9dd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14181d; --card: #1d232a; --ink: #eef2f5; --muted: #9fb0bd;
+      --line: #2c353f; --chart: #7d8b99; --real: #f0924f; --real2: #4cc38a;
+      --chip: #262e37; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.5; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 2rem; margin: 0 0 4px; letter-spacing: -0.5px; }
+  .sub { color: var(--muted); margin: 0 0 22px; font-size: 1.02rem; }
+  .card { background: var(--card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .chip { border: 1px solid var(--line); background: var(--chip); color: var(--ink);
+    padding: 7px 12px; border-radius: 999px; cursor: pointer; font-size: 0.9rem; }
+  .chip:hover { border-color: var(--real); }
+  label.slider { display: block; font-weight: 600; margin-bottom: 6px; }
+  input[type=range] { width: 100%; accent-color: var(--real); }
+  .wakeval { color: var(--real); }
+  .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin-top: 14px; }
+  .toggles label { display: flex; gap: 8px; align-items: center; cursor: pointer; font-size: 0.95rem; }
+  .toggles input { accent-color: var(--real); width: 17px; height: 17px; }
+  .bar-row { margin: 14px 0; }
+  .bar-head { display: flex; justify-content: space-between; font-weight: 600; }
+  .bar-head .pct { font-variant-numeric: tabular-nums; }
+  .track { height: 22px; background: var(--chip); border-radius: 8px; overflow: hidden; margin-top: 6px; }
+  .fill { height: 100%; width: 0%; transition: width 0.45s ease; border-radius: 8px; }
+  .fill.chart { background: var(--chart); }
+  .fill.real { background: linear-gradient(90deg, var(--real), var(--real2)); }
+  .bar-note { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+  .verdict { font-size: 1.08rem; font-weight: 650; margin: 10px 0 2px; }
+  .len { color: var(--muted); }
+  h2 { font-size: 1.15rem; margin: 22px 0 6px; }
+  p.small, li { font-size: 0.94rem; }
+  ul { padding-left: 18px; margin: 6px 0; }
+  code { background: var(--chip); padding: 1px 5px; border-radius: 5px; font-size: 0.88em; }
+  footer { color: var(--muted); font-size: 0.85rem; margin-top: 26px; }
+  a { color: var(--real); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>NapBar</h1>
+  <p class="sub">Chess broadcasts got a human eval bar this week. Babies deserve one too.
+  Sleep charts judge a nap by the wake window alone. NapBar adds the context the charts
+  ignore, and shows you both bars.</p>
+
+  <div class="card">
+    <div class="presets" id="presets"></div>
+    <label class="slider" for="wake">Awake for <span class="wakeval" id="wakeval"></span></label>
+    <input type="range" id="wake" min="60" max="300" step="5" value="150">
+    <div class="toggles" id="toggles"></div>
+  </div>
+
+  <div class="card">
+    <div class="bar-row">
+      <div class="bar-head"><span>The chart says</span><span class="pct" id="chartpct"></span></div>
+      <div class="track"><div class="fill chart" id="chartfill"></div></div>
+      <div class="bar-note">Wake window only. This is the standard eval bar.</div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-head"><span>Reality says</span><span class="pct" id="realpct"></span></div>
+      <div class="track"><div class="fill real" id="realfill"></div></div>
+      <div class="bar-note">Same baby, same wake window, plus the room, the car, the belly, and the sibling.</div>
+    </div>
+    <p class="verdict" id="verdict"></p>
+    <p class="len" id="lenline"></p>
+  </div>
+
+  <div class="card">
+    <h2>Methodology</h2>
+    <p class="small">Both bars are logistic models fitted on 80,000 synthetic nap attempts
+    generated from stated rules (<code>model.py</code> in the repo). The chart model sees only
+    how far the wake window sits from the 2.5 hour ideal for a one-year-old. The reality model
+    sees that plus eight context inputs. The fitted weights came back close to the rules the
+    data was generated from, which is the sanity check, not the discovery.</p>
+    <ul>
+      <li>Strongest nap fuel: car or stroller motion (+1.52), then a full belly (+0.79).</li>
+      <li>Strongest nap killer: an older sibling singing nearby (-1.34), worse than teething (-0.93).</li>
+      <li>Missing the window entirely (overtired) costs about as much as teething (-1.10).</li>
+      <li>Across all attempts, the two bars disagree by 17 points on average, and by 25 or more
+      points in 22 percent of attempts. The chart is not slightly off. It is playing a different game.</li>
+    </ul>
+    <p class="small">Honest limits: this is a toy built in an afternoon on synthetic data.
+    No real babies were logged, and your baby has never once read a sleep chart. The claim is
+    narrow and, I think, true well beyond naps: a score that ignores the context around a
+    decision will keep surprising the people who trust it.</p>
+  </div>
+
+  <footer>Built by Rishabh Pande as a weekend project, in the spirit of
+  <a href="https://x.com/patrickc/status/2126035198571946229">HumanFish</a>.
+  Code and model: <a href="https://github.com/RishabhPande/napbar">github.com/RishabhPande/napbar</a>.</footer>
+</div>
+
+<script>
+const TOGGLES = [
+  ["car", "In the car or stroller"],
+  ["belly", "Fed in the last 30 minutes"],
+  ["dark", "Dark room"],
+  ["noise", "White noise on"],
+  ["sibnear", "Older sibling nearby"],
+  ["sibsing", "Older sibling is singing"],
+  ["teeth", "Teething"],
+];
+const PRESETS = {
+  "Textbook crib nap": { wake: 150, on: ["belly", "dark", "noise"] },
+  "Car ride home": { wake: 170, on: ["car", "belly"] },
+  "Big sister is singing": { wake: 150, on: ["belly", "dark", "noise", "sibnear", "sibsing"] },
+  "Missed the window": { wake: 280, on: ["dark"] },
+  "Teething day": { wake: 150, on: ["belly", "dark", "noise", "teeth"] },
+};
+const state = { wake: 150, on: new Set(["belly", "dark", "noise"]) };
+
+const togglesEl = document.getElementById("toggles");
+TOGGLES.forEach(([key, label]) => {
+  const l = document.createElement("label");
+  const cb = document.createElement("input");
+  cb.type = "checkbox"; cb.id = "t_" + key;
+  cb.addEventListener("change", () => {
+    if (cb.checked) state.on.add(key); else state.on.delete(key);
+    if (key === "sibsing" && cb.checked) { state.on.add("sibnear"); document.getElementById("t_sibnear").checked = true; }
+    render();
+  });
+  l.appendChild(cb); l.appendChild(document.createTextNode(label));
+  togglesEl.appendChild(l);
+});
+const presetsEl = document.getElementById("presets");
+Object.keys(PRESETS).forEach(name => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.textContent = name;
+  b.addEventListener("click", () => {
+    const p = PRESETS[name];
+    state.wake = p.wake; state.on = new Set(p.on);
+    document.getElementById("wake").value = p.wake;
+    TOGGLES.forEach(([key]) => { document.getElementById("t_" + key).checked = state.on.has(key); });
+    render();
+  });
+  presetsEl.appendChild(b);
+});
+document.getElementById("wake").addEventListener("input", e => { state.wake = +e.target.value; render(); });
+
+const sigmoid = z => 1 / (1 + Math.exp(-z));
+function render() {
+  const off = Math.abs(state.wake - 150) / 60;
+  const has = k => state.on.has(k) ? 1 : 0;
+  const overtired = state.wake > 240 ? 1 : 0;
+  document.getElementById("wakeval").textContent =
+    Math.floor(state.wake / 60) + "h " + String(state.wake % 60).padStart(2, "0") + "m";
+  const chart = sigmoid(1.5401 - 1.3642 * off);
+  const real = sigmoid(0.8972 - 1.1492 * off + 1.5199 * has("car") + 0.7912 * has("belly")
+    + 0.5589 * has("dark") + 0.4806 * has("noise") - 1.3399 * has("sibsing")
+    - 0.5212 * has("sibnear") - 0.9295 * has("teeth") - 1.0968 * overtired);
+  const mins = Math.max(8, Math.min(180, Math.round(74.97 + 21.77 * has("car")
+    + 12.27 * has("belly") + 14.10 * has("dark") + 9.89 * has("noise")
+    - 26.15 * has("sibsing") - 17.85 * has("teeth") - 19.75 * overtired)));
+  const cp = Math.round(chart * 100), rp = Math.round(real * 100);
+  document.getElementById("chartpct").textContent = cp + "%";
+  document.getElementById("realpct").textContent = rp + "%";
+  document.getElementById("chartfill").style.width = cp + "%";
+  document.getElementById("realfill").style.width = rp + "%";
+  const gap = rp - cp;
+  let v;
+  if (Math.abs(gap) < 8) v = "For once, the chart and the house agree.";
+  else if (gap > 0) v = "The chart is too pessimistic by " + gap + " points. Context is carrying this nap.";
+  else v = "The chart is lying to you by " + (-gap) + " points. The window looks right and the room is wrong.";
+  document.getElementById("verdict").textContent = v;
+  document.getElementById("lenline").textContent =
+    "If it works, expect about " + mins + " minutes. Plan your coffee accordingly.";
+}
+TOGGLES.forEach(([key]) => { document.getElementById("t_" + key).checked = state.on.has(key); });
+render();
+</script>
+</body>
+</html>
