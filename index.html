@@ -134,6 +134,7 @@ TOGGLES.forEach(([key, label]) => {
   cb.addEventListener("change", () => {
     if (cb.checked) state.on.add(key); else state.on.delete(key);
     if (key === "sibsing" && cb.checked) { state.on.add("sibnear"); document.getElementById("t_sibnear").checked = true; }
+    if (key === "sibnear" && !cb.checked) { state.on.delete("sibsing"); document.getElementById("t_sibsing").checked = false; }
     render();
   });
   l.appendChild(cb); l.appendChild(document.createTextNode(label));
