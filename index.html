@@ -178,7 +178,8 @@ function render() {
   let v;
   if (Math.abs(gap) < 8) v = "For once, the chart and the house agree.";
   else if (gap > 0) v = "The chart is too pessimistic by " + gap + " points. Context is carrying this nap.";
-  else v = "The chart is lying to you by " + (-gap) + " points. The window looks right and the room is wrong.";
+  else if (chart >= 0.5) v = "The chart is lying to you by " + (-gap) + " points. The window looks right and the room is wrong.";
+  else v = "The chart is lying to you by " + (-gap) + " points. The window was already off and the room makes it worse.";
   document.getElementById("verdict").textContent = v;
   document.getElementById("lenline").textContent =
     "If it works, expect about " + mins + " minutes. Plan your coffee accordingly.";
